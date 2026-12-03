@@ -1,0 +1,53 @@
+name: 卡农放水监控
+
+on:
+  schedule:
+    # 每 5 分钟一次（GitHub 最短 cron 间隔）
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 恢复去重状态，避免重复推送
+      - name: 恢复状态
+        uses: actions/cache@v4
+        with:
+          path: |
+            kanong/seen_tids.json
+            kanong/kanong_state.json
+            kanong/pushed_tids.json
+          key: kanong-state-${{ github.run_id }}
+          restore-keys: |
+            kanong-state-
+
+      - name: 卡农监控（持续跑 4 分 30 秒）
+        env:
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_PASS: ${{ secrets.MAIL_PASS }}
+          DINGTALK_WEBHOOK: ${{ secrets.DINGTALK_WEBHOOK }}
+          DINGTALK_SECRET: ${{ secrets.DINGTALK_SECRET }}
+          MONITOR_INSTANCE: github
+        run: |
+          cd kanong
+          timeout 270 python3 -u kanong_monitor.py || true
+
+      - name: 保存状态
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            kanong/seen_tids.json
+            kanong/kanong_state.json
+            kanong/pushed_tids.json
+          key: kanong-state-${{ github.run_id }}
